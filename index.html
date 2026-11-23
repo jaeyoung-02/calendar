@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>calendar</title>
+  <title>일정 공유 & 약속 잡기</title>
   <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
   <style>
     :root {
@@ -64,7 +64,8 @@
       border: none !important; color: var(--text) !important; font-weight: 700 !important;
       box-shadow: none !important;
     }
-    .fc .fc-button-active, .fc .fc-button:hover {
+    .fc .fc-button:disabled { opacity: 0.35 !important; cursor: not-allowed; }
+    .fc .fc-button-active, .fc .fc-button:not(:disabled):hover {
       background: var(--primary) !important; color: #fff !important;
     }
     .fc-col-header-cell-cushion {
@@ -75,6 +76,18 @@
 
     .fc-daygrid-day { cursor: pointer; transition: background-color 0.12s ease; }
     .fc-daygrid-day:active { background-color: #f1f5f9 !important; }
+    
+    /* 오늘 이전 날짜 비활성화 스타일 */
+    .fc-day-past {
+      background-color: #f8fafc !important;
+      cursor: not-allowed !important;
+    }
+    .fc-day-past .fc-daygrid-day-number {
+      color: #cbd5e1 !important;
+      font-weight: 500;
+    }
+    .fc-day-past:active { background-color: #f8fafc !important; }
+
     .fc .fc-daygrid-day-top { justify-content: center; }
     .fc .fc-daygrid-day-number { font-size: 0.84rem; font-weight: 700; padding: 4px 6px !important; }
     .fc .fc-day-today { background-color: #f8fafc !important; }
@@ -169,7 +182,6 @@
     }
     .empty-msg { font-size: 0.86rem; color: #16a34a; font-weight: 700; }
 
-    /* 종일 일정 약속 불가 안내 박스 */
     .blocked-box {
       display: none;
       margin-top: 16px;
@@ -192,7 +204,6 @@
       line-height: 1.5;
     }
 
-    /* 시간 중복 실시간 경고 메시지 */
     .conflict-warning {
       display: none;
       padding: 9px 12px;
@@ -246,7 +257,7 @@
       <h1>일정 현황</h1>
       <span class="sync-badge" id="syncBadge">일정 동기화 중...</span>
     </div>
-    <span class="sub-guide">날짜 터치 시 약속 신청 가능</span>
+    <span class="sub-guide">오늘 이후 날짜 터치 시 약속 신청 가능</span>
   </header>
 
   <div class="calendar-wrapper" id="swipeArea">
@@ -266,14 +277,12 @@
       <div class="section-label">예약/일정 현황 (아래 시간 외 비어 있는 시간을 선택해주세요)</div>
       <ul class="time-list" id="modalTimeList"></ul>
 
-      <!-- 종일 일정이 있을 경우 표시되는 약속 불가 안내 -->
       <div class="blocked-box" id="blockedNotice">
         <h3>⛔ 약속 신청 불가</h3>
         <p>해당 날짜에는 종일 일정이 등록되어 있어<br/>새로운 약속을 신청할 수 없습니다. 다른 날짜를 선택해주세요.</p>
         <button type="button" class="done-btn" style="background:#fee2e2; color:#991b1b;" onclick="closeModal()">다른 날짜 선택하기</button>
       </div>
 
-      <!-- 일반 날짜일 경우 표시되는 약속 신청 폼 -->
       <form class="booking-form" id="bookingForm" onsubmit="submitBooking(event)">
         <div class="section-label" style="margin: 0;">약속 잡기 신청 (24시간 기준)</div>
         <input type="hidden" id="selectedDate" />
@@ -306,18 +315,26 @@
 
 <script>
   const GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbzO_XvbHMGVBFLvV-BLiKkA2qbw1PXrcZC9ZSpl1uCNroMOz0BXqHHSRzEbpI2wov-24w/exec';
-  const LOCAL_CACHE_KEY = 'calendar_events_cache_v2';
+  const LOCAL_CACHE_KEY = 'calendar_events_cache_v4';
 
   let allEvents = [];
   let calendarInstance = null;
 
-  // "HH:mm" 문자열을 분(minute) 단위 숫자로 변환 (예: "14:30" -> 870)
+  // 한국 시간(KST) 기준 오늘 날짜 "YYYY-MM-DD" 반환
+  function getTodayKstStr() {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
+  }
+
+  function filterFutureEvents(events) {
+    const todayStr = getTodayKstStr();
+    return events.filter(ev => ev.start.slice(0, 10) >= todayStr);
+  }
+
   function timeToMinutes(tStr) {
     const [h, m] = tStr.split(':').map(Number);
     return h * 60 + m;
   }
 
-  // 선택한 날짜와 시간이 기존 일정과 겹치거나 동일한지 검사
   function checkTimeOverlap(dateStr, startStr, endStr) {
     const reqStart = timeToMinutes(startStr);
     const reqEnd = timeToMinutes(endStr);
@@ -330,7 +347,6 @@
         const [evStartStr, evEndStr] = ev.title.split('~');
         const evStart = timeToMinutes(evStartStr.trim());
         const evEnd = timeToMinutes(evEndStr.trim());
-        // 겹침/동일 조건: 요청시작 < 기존종료 && 요청종료 > 기존시작
         if (reqStart < evEnd && reqEnd > evStart) {
           return true;
         }
@@ -339,7 +355,6 @@
     return false;
   }
 
-  // 시간 선택 변경 시 실시간 검증 및 버튼 활성/비활성화
   function validateSelectedTime() {
     const dateStr = document.getElementById('selectedDate').value;
     const startSel = document.getElementById('startTime');
@@ -430,10 +445,10 @@
   }
 
   function updateCalendarEvents(events) {
-    allEvents = events;
+    allEvents = filterFutureEvents(events);
     if (!calendarInstance) return;
     calendarInstance.removeAllEvents();
-    calendarInstance.addEventSource(events);
+    calendarInstance.addEventSource(allEvents);
   }
 
   document.addEventListener('DOMContentLoaded', async function () {
@@ -442,10 +457,11 @@
 
     const calendarEl = document.getElementById('calendar');
     const syncBadge = document.getElementById('syncBadge');
+    const todayStr = getTodayKstStr();
 
     try {
       const saved = localStorage.getItem(LOCAL_CACHE_KEY);
-      if (saved) allEvents = JSON.parse(saved);
+      if (saved) allEvents = filterFutureEvents(JSON.parse(saved));
     } catch (e) {}
 
     calendarInstance = new FullCalendar.Calendar(calendarEl, {
@@ -454,6 +470,10 @@
       height: 'auto',
       fixedWeekCount: false,
       dayMaxEvents: 2,
+      // 현재 달 이전으로는 이동 버튼 비활성화
+      validRange: {
+        start: todayStr.slice(0, 7) + '-01'
+      },
       headerToolbar: { left: 'prev,next', center: 'title', right: 'today' },
       buttonText: { today: '오늘' },
       events: allEvents,
@@ -479,7 +499,7 @@
       const response = await fetch(GAS_WEBAPP_URL);
       const freshEvents = await response.json();
       updateCalendarEvents(freshEvents);
-      localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(freshEvents));
+      localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(allEvents));
       syncBadge.classList.add('hidden');
     } catch (err) {
       syncBadge.textContent = '오프라인 모드';
@@ -487,6 +507,9 @@
   });
 
   function openDayDetail(dateStr) {
+    // 오늘 이전 날짜 클릭 시 모달 열리지 않도록 차단
+    if (dateStr < getTodayKstStr()) return;
+
     document.getElementById('formSection').style.display = 'block';
     document.getElementById('successSection').style.display = 'none';
 
@@ -524,7 +547,6 @@
       bookingFormEl.style.display = 'flex';
       blockedNoticeEl.style.display = 'none';
 
-      // 기본 시간(14:00~15:00)이 겹치면 09:00~21:00 사이 비어 있는 첫 1시간 슬롯 자동 추천
       document.getElementById('startTime').value = '14:00';
       document.getElementById('endTime').value = '15:00';
       if (checkTimeOverlap(dateStr, '14:00', '15:00')) {
@@ -553,6 +575,8 @@
     if (!validateSelectedTime()) return;
 
     const dateStr = document.getElementById('selectedDate').value;
+    if (dateStr < getTodayKstStr()) return;
+
     const startTime = document.getElementById('startTime').value;
     const endTime = document.getElementById('endTime').value;
 
@@ -584,7 +608,6 @@
         return;
       }
 
-      // 방금 신청한 시간도 즉시 화면 일정 목록에 반영해 연속 중복 신청 방지
       allEvents.push({
         title: `${startTime}~${endTime}`,
         start: `${dateStr}T${startTime}:00+09:00`,
