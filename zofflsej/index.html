@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>전체 일정 현황 (전용)</title>
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --busy-bg: #eff6ff;
+      --busy-border: #dbeafe;
+      --busy-text: #1e40af;
+      --allday-bg: #fef2f2;
+      --allday-border: #fee2e2;
+      --allday-text: #b91c1c;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", sans-serif;
+      background-color: var(--bg); color: var(--text);
+      overscroll-behavior-y: contain;
+    }
+
+    .container {
+      max-width: 960px; margin: 0 auto; padding: 16px;
+      min-height: 100vh; display: flex; flex-direction: column;
+    }
+
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 12px; padding: 4px 4px; gap: 8px; flex-wrap: wrap;
+    }
+
+    .header-left { display: flex; align-items: center; gap: 8px; }
+    header h1 { font-size: 1.15rem; font-weight: 800; margin: 0; letter-spacing: -0.02em; }
+    .admin-pill {
+      font-size: 0.72rem; font-weight: 700; color: #7c3aed;
+      background: #f3e8ff; padding: 2px 8px; border-radius: 999px;
+    }
+    .sync-badge {
+      font-size: 0.72rem; font-weight: 600; color: var(--primary);
+      background: #eff6ff; padding: 2px 8px; border-radius: 999px;
+      transition: opacity 0.3s ease;
+    }
+    .sync-badge.hidden { opacity: 0; pointer-events: none; }
+    .sub-guide { font-size: 0.8rem; color: var(--muted); }
+
+    .calendar-wrapper {
+      background: var(--card); border-radius: 16px; padding: 14px;
+      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05); flex: 1;
+    }
+
+    .fc-theme-standard td, .fc-theme-standard th { border-color: #f1f5f9 !important; }
+    .fc .fc-toolbar { margin-bottom: 14px !important; }
+    .fc .fc-toolbar-title { font-size: 1.12rem !important; font-weight: 800; letter-spacing: -0.02em; }
+    .fc .fc-button {
+      padding: 6px 11px !important; font-size: 0.85rem !important;
+      border-radius: 10px !important; background: #f1f5f9 !important;
+      border: none !important; color: var(--text) !important; font-weight: 700 !important;
+      box-shadow: none !important;
+    }
+    .fc .fc-button-active, .fc .fc-button:hover {
+      background: var(--primary) !important; color: #fff !important;
+    }
+    .fc-col-header-cell-cushion {
+      font-size: 0.78rem; font-weight: 700; color: var(--muted); padding: 8px 0 !important;
+    }
+    .fc-day-sun .fc-col-header-cell-cushion, .fc-day-sun .fc-daygrid-day-number { color: #ef4444; }
+    .fc-day-sat .fc-col-header-cell-cushion, .fc-day-sat .fc-daygrid-day-number { color: #3b82f6; }
+
+    .fc-daygrid-day { cursor: pointer; transition: background-color 0.12s ease; }
+    .fc-daygrid-day:active { background-color: #f1f5f9 !important; }
+    .fc .fc-daygrid-day-top { justify-content: center; }
+    .fc .fc-daygrid-day-number { font-size: 0.84rem; font-weight: 700; padding: 4px 6px !important; }
+    .fc .fc-day-today { background-color: #f8fafc !important; }
+    .fc .fc-day-today .fc-daygrid-day-number {
+      background: var(--primary); color: #fff !important; border-radius: 999px;
+      min-width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; margin: 2px 0;
+    }
+
+    .fc-daygrid-event {
+      background: var(--busy-bg) !important; border: 1px solid var(--busy-border) !important;
+      border-radius: 5px !important; margin: 2px 3px !important; padding: 2px 5px !important;
+      cursor: pointer;
+    }
+    .fc-daygrid-event.is-allday { background: var(--allday-bg) !important; border-color: var(--allday-border) !important; }
+    
+    .custom-time-badge {
+      font-size: 0.72rem; font-weight: 700; color: var(--busy-text);
+      line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .is-allday .custom-time-badge { color: var(--allday-text); }
+
+    @media (max-width: 600px) {
+      body { background-color: var(--card); }
+      .container { padding: 10px 0 0 0; }
+      header { padding: 0 14px; margin-bottom: 10px; }
+      header h1 { font-size: 1.1rem; }
+      .sub-guide { font-size: 0.75rem; }
+
+      .calendar-wrapper {
+        border-radius: 0; padding: 6px 2px 16px;
+        box-shadow: none; border-top: 1px solid var(--border);
+      }
+      .fc .fc-toolbar { padding: 0 10px; margin-bottom: 10px !important; }
+      .fc .fc-toolbar-title { font-size: 1.02rem !important; }
+      .fc .fc-button { padding: 5px 9px !important; font-size: 0.8rem !important; }
+      
+      .fc .fc-daygrid-day-frame { min-height: 84px !important; padding-bottom: 2px; }
+      .fc .fc-daygrid-day-number { font-size: 0.8rem; padding: 3px 4px !important; }
+      .fc .fc-day-today .fc-daygrid-day-number { min-width: 21px; height: 21px; font-size: 0.76rem; }
+
+      .fc-daygrid-event {
+        margin: 1.5px 1.5px !important; padding: 2px 2px !important; border-radius: 4px !important;
+      }
+      .custom-time-badge { font-size: 0.64rem; line-height: 1.18; letter-spacing: -0.03em; }
+      .fc-daygrid-more-link {
+        display: block; text-align: center; font-size: 0.68rem !important; font-weight: 800;
+        color: var(--primary) !important; background: #eff6ff; border-radius: 4px;
+        margin: 1px 2px; padding: 1px 0;
+      }
+    }
+
+    /* 바텀시트 모달 */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0;
+      background: rgba(15, 23, 42, 0.5); z-index: 999;
+      align-items: flex-end; justify-content: center;
+      backdrop-filter: blur(2px);
+    }
+    .modal-backdrop.open { display: flex; }
+    .bottom-sheet {
+      background: #fff; width: 100%; max-width: 500px; max-height: 90vh;
+      overflow-y: auto; border-radius: 22px 22px 0 0; padding: 10px 20px 26px;
+      animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .sheet-handle {
+      width: 38px; height: 4px; background: #cbd5e1;
+      border-radius: 999px; margin: 0 auto 12px;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    .sheet-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .sheet-title { font-size: 1.08rem; font-weight: 800; }
+    .close-btn {
+      background: #f1f5f9; border: none; border-radius: 8px;
+      padding: 6px 12px; font-size: 0.85rem; font-weight: 700; color: var(--muted); cursor: pointer;
+    }
+
+    .section-label { font-size: 0.82rem; font-weight: 700; color: var(--muted); margin: 12px 0 8px; }
+    .time-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+    .time-item {
+      padding: 8px 12px; background: var(--busy-bg); border: 1px solid var(--busy-border);
+      border-radius: 8px; font-weight: 700; color: var(--busy-text); font-size: 0.86rem;
+    }
+    .time-item.is-allday-item {
+      background: var(--allday-bg); border-color: var(--allday-border); color: var(--allday-text);
+    }
+    .empty-msg { font-size: 0.86rem; color: #16a34a; font-weight: 700; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="header-left">
+      <h1>전체 일정</h1>
+      <span class="admin-pill">전체 기간 열람</span>
+      <span class="sync-badge" id="syncBadge">동기화 중...</span>
+    </div>
+    <span class="sub-guide">과거·미래 전체 일정 상세 보기</span>
+  </header>
+
+  <div class="calendar-wrapper" id="swipeArea">
+    <div id="calendar"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="dayModal" onclick="closeModal()">
+  <div class="bottom-sheet" onclick="event.stopPropagation()">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-title" id="modalDateTitle">날짜</div>
+      <button class="close-btn" onclick="closeModal()">닫기</button>
+    </div>
+
+    <div class="section-label">해당 날짜 전체 일정</div>
+    <ul class="time-list" id="modalTimeList"></ul>
+  </div>
+</div>
+
+<script>
+  const GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbzO_XvbHMGVBFLvV-BLiKkA2qbw1PXrcZC9ZSpl1uCNroMOz0BXqHHSRzEbpI2wov-24w/exec?key=zofflsej';
+  const LOCAL_CACHE_KEY = 'calendar_events_admin_zofflsej_v1';
+
+  let allEvents = [];
+  let calendarInstance = null;
+
+  function initSwipeNavigation() {
+    const area = document.getElementById('swipeArea');
+    let touchStartX = 0;
+    let touchStartY = 0;
+
+    area.addEventListener('touchstart', (e) => {
+      touchStartX = e.changedTouches[0].screenX;
+      touchStartY = e.changedTouches[0].screenY;
+    }, { passive: true });
+
+    area.addEventListener('touchend', (e) => {
+      if (!calendarInstance) return;
+      const diffX = e.changedTouches[0].screenX - touchStartX;
+      const diffY = e.changedTouches[0].screenY - touchStartY;
+
+      if (Math.abs(diffX) > 60 && Math.abs(diffX) > Math.abs(diffY) * 1.5) {
+        if (diffX < 0) calendarInstance.next();
+        else calendarInstance.prev();
+      }
+    }, { passive: true });
+  }
+
+  function updateCalendarEvents(events) {
+    allEvents = events;
+    if (!calendarInstance) return;
+    calendarInstance.removeAllEvents();
+    calendarInstance.addEventSource(events);
+  }
+
+  document.addEventListener('DOMContentLoaded', async function () {
+    initSwipeNavigation();
+
+    const calendarEl = document.getElementById('calendar');
+    const syncBadge = document.getElementById('syncBadge');
+
+    try {
+      const saved = localStorage.getItem(LOCAL_CACHE_KEY);
+      if (saved) allEvents = JSON.parse(saved);
+    } catch (e) {}
+
+    calendarInstance = new FullCalendar.Calendar(calendarEl, {
+      initialView: 'dayGridMonth',
+      locale: 'ko',
+      height: 'auto',
+      fixedWeekCount: false,
+      dayMaxEvents: 3,
+      headerToolbar: { left: 'prev,next', center: 'title', right: 'today' },
+      buttonText: { today: '오늘' },
+      events: allEvents,
+      dayCellContent: (arg) => arg.dayNumberText.replace('일', ''),
+      eventContent: (arg) => ({
+        html: `<div class="custom-time-badge">${arg.event.title}</div>`
+      }),
+      eventClassNames: (arg) => arg.event.allDay ? ['is-allday'] : [],
+      dateClick: (info) => openDayDetail(info.dateStr),
+      eventClick: (info) => openDayDetail(info.event.startStr.split('T')[0])
+    });
+
+    calendarInstance.render();
+
+    try {
+      const response = await fetch(GAS_WEBAPP_URL);
+      const freshEvents = await response.json();
+      updateCalendarEvents(freshEvents);
+      localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(freshEvents));
+      syncBadge.classList.add('hidden');
+    } catch (err) {
+      syncBadge.textContent = '오프라인 모드';
+    }
+  });
+
+  function openDayDetail(dateStr) {
+    const modal = document.getElementById('dayModal');
+    const titleEl = document.getElementById('modalDateTitle');
+    const listEl = document.getElementById('modalTimeList');
+
+    const [y, m, d] = dateStr.split('-');
+    titleEl.textContent = `${y}년 ${Number(m)}월 ${Number(d)}일`;
+
+    const dayEvents = allEvents.filter(ev => ev.start.startsWith(dateStr));
+    listEl.innerHTML = '';
+
+    if (dayEvents.length === 0) {
+      listEl.innerHTML = '<li class="empty-msg">등록된 일정이 없습니다.</li>';
+    } else {
+      dayEvents.forEach(ev => {
+        const li = document.createElement('li');
+        li.className = ev.allDay ? 'time-item is-allday-item' : 'time-item';
+        li.textContent = ev.title;
+        listEl.appendChild(li);
+      });
+    }
+
+    modal.classList.add('open');
+  }
+
+  function closeModal() {
+    document.getElementById('dayModal').classList.remove('open');
+  }
+</script>
+
+</body>
+</html>
